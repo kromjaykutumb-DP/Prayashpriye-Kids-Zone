@@ -8,74 +8,62 @@
  * Default interval: 30 minutes
  */
 
-import https from 'https';
+import { fileURLToPath } from 'node:url';
 
-// Configuration
-const SUPABASE_URL = 'https://otgeplfjbxildbzgwnxt.supabase.co';
+process.loadEnvFile(fileURLToPath(new URL('.env', import.meta.url)));
+
+const supabaseUrl = process.env.VITE_SUPABASE_URL;
+const anonKey = process.env.VITE_SUPABASE_ANON_KEY;
 const DEFAULT_INTERVAL_MINUTES = 30;
-const intervalMinutes = process.argv[2] ? parseInt(process.argv[2]) : DEFAULT_INTERVAL_MINUTES;
+const runOnce = process.argv.includes('--once');
+const intervalArgument = process.argv.slice(2).find((argument) => argument !== '--once');
+const intervalMinutes = intervalArgument ? Number(intervalArgument) : DEFAULT_INTERVAL_MINUTES;
 
-function pingSupabase() {
-  return new Promise((resolve, reject) => {
-    const url = new URL(SUPABASE_URL);
-    
-    const options = {
-      hostname: url.hostname,
-      port: 443,
-      path: '/rest/v1/',
-      method: 'GET',
-      headers: {
-        'User-Agent': 'Supabase-Keep-Alive/1.0',
-        'Accept': 'application/json',
-      }
-    };
+if (!supabaseUrl || !anonKey) {
+  throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env');
+}
 
-    const req = https.request(options, (res) => {
-      let data = '';
-      
-      res.on('data', (chunk) => {
-        data += chunk;
-      });
-      
-      res.on('end', () => {
-        console.log(`[${new Date().toISOString()}] Keep-alive ping successful: ${res.statusCode}`);
-        resolve();
-      });
-    });
+if (!Number.isFinite(intervalMinutes) || intervalMinutes <= 0) {
+  throw new Error('Interval must be a positive number of minutes');
+}
 
-    req.on('error', (error) => {
-      console.error(`[${new Date().toISOString()}] Keep-alive ping failed:`, error.message);
-      reject(error);
-    });
-
-    req.setTimeout(10000, () => {
-      req.destroy();
-      reject(new Error('Request timeout'));
-    });
-
-    req.end();
+async function pingSupabase() {
+  const endpoint = new URL('/rest/v1/products?select=id&limit=1', supabaseUrl);
+  const response = await fetch(endpoint, {
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${anonKey}`,
+      Accept: 'application/json',
+    },
+    signal: AbortSignal.timeout(10000),
   });
+
+  if (!response.ok) {
+    throw new Error(`Supabase returned HTTP ${response.status}`);
+  }
+
+  await response.arrayBuffer();
+  console.log(`[${new Date().toISOString()}] Supabase read successful: HTTP ${response.status}`);
 }
 
 async function runKeepAlive() {
-  console.log(`Starting Supabase keep-alive for: ${SUPABASE_URL}`);
+  console.log(`Starting Supabase keep-alive for: ${supabaseUrl}`);
   console.log(`Ping interval: ${intervalMinutes} minutes`);
-  console.log('Press Ctrl+C to stop\n');
 
-  // Initial ping
   try {
     await pingSupabase();
   } catch (error) {
-    console.error('Initial ping failed, but will continue scheduling...');
+    console.error(`[${new Date().toISOString()}] Supabase read failed: ${error.message}`);
   }
 
-  // Schedule periodic pings
+  if (runOnce) return;
+
   const intervalMs = intervalMinutes * 60 * 1000;
   setInterval(async () => {
     try {
       await pingSupabase();
     } catch (error) {
-      console.error('Ping failed, will retry next interval...');
+      console.error(`[${new Date().toISOString()}] Supabase read failed: ${error.message}`);
     }
   }, intervalMs);
 }
@@ -91,7 +79,6 @@ process.on('SIGTERM', () => {
   process.exit(0);
 });
 
-// Start the keep-alive
 runKeepAlive().catch(error => {
   console.error('Failed to start keep-alive:', error);
   process.exit(1);
