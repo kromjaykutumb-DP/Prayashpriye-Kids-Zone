@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { MapPin, Clock, Phone, MessageCircle, Baby, Heart, Store } from 'lucide-react';
 import { STORE, whatsappLink, telLink } from '@/lib/constants';
 
@@ -135,7 +136,7 @@ export default function AboutPage() {
         <h2 className="font-display text-2xl font-bold mb-2">Shop Online or Visit Us</h2>
         <p className="text-teal-100 mb-6">Browse our collection online with free delivery in Darjeeling, or stop by our store.</p>
         <div className="flex flex-wrap gap-3 justify-center">
-          <a href="/shop" className="btn-accent">Shop Online</a>
+          <Link to="/shop" className="btn-accent">Shop Online</Link>
           <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-full border-2 border-white px-6 py-3 font-semibold text-white transition-all hover:bg-white/10 active:scale-95">
             <MessageCircle size={18} /> WhatsApp Us
           </a>

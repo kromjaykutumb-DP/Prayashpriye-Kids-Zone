@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Star, Check, Heart } from 'lucide-react';
 import { formatPrice, formatAgeRangeForDisplay } from '@/lib/constants';
@@ -7,6 +8,8 @@ import { useWishlist } from '@/contexts/WishlistContext';
 export default function ProductCard({ product }: { product: ProductWithCategory }) {
   const navigate = useNavigate();
   const { addItem, removeItem, isInWishlist } = useWishlist();
+  const [imgError, setImgError] = useState(false);
+
   const effectivePrice = product.discount_price ?? product.price;
   const hasDiscount = product.discount_price !== null && product.discount_price < product.price;
   const inStock = product.stock > 0;
@@ -23,6 +26,9 @@ export default function ProductCard({ product }: { product: ProductWithCategory 
         product_image: product.images[0] || '',
         price: product.price,
         discount_price: product.discount_price,
+        sizes: product.sizes,
+        colors: product.colors,
+        stock: product.stock,
       });
     }
   };
@@ -31,15 +37,29 @@ export default function ProductCard({ product }: { product: ProductWithCategory 
     navigate(`/product/${product.id}`);
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleCardClick();
+    }
+  };
+
   return (
-    <div onClick={handleCardClick} className="card group overflow-hidden flex flex-col cursor-pointer">
+    <div
+      onClick={handleCardClick}
+      onKeyDown={handleKeyDown}
+      role="button"
+      tabIndex={0}
+      className="card group overflow-hidden flex flex-col cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-500"
+    >
       {/* Image */}
       <div className="relative aspect-square overflow-hidden bg-cream-100">
-        {product.images[0] ? (
+        {product.images[0] && !imgError ? (
           <img
             src={product.images[0]}
             alt={product.name}
             loading="lazy"
+            onError={() => setImgError(true)}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           />
         ) : (
@@ -64,6 +84,7 @@ export default function ProductCard({ product }: { product: ProductWithCategory 
 
         {/* Wishlist Button */}
         <button
+          type="button"
           onClick={toggleWishlist}
           className="absolute top-2 right-2 p-2 rounded-full bg-white/90 hover:bg-white transition-colors shadow-sm z-10"
           aria-label={inWishlist ? 'Remove from wishlist' : 'Add to wishlist'}

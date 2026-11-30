@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Phone, MessageCircle, Mail, MapPin, Send, Check } from 'lucide-react';
+import { Phone, MessageCircle, MapPin, Send, Check } from 'lucide-react';
 import { STORE, whatsappLink, telLink } from '@/lib/constants';
 
 export default function ContactPage() {
@@ -9,7 +9,7 @@ export default function ContactPage() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const text = encodeURIComponent(`Hi, my name is ${form.name}. My phone: ${form.phone}. Message: ${form.message}`);
-    window.open(`https://wa.me/${STORE.whatsapp}?text=${text}`, '_blank');
+    window.open(`https://wa.me/${STORE.whatsapp}?text=${text}`, '_blank', 'noopener,noreferrer');
     setSent(true);
     setForm({ name: '', phone: '', message: '' });
     setTimeout(() => setSent(false), 4000);

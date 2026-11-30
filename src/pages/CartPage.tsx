@@ -58,15 +58,20 @@ export default function CartPage() {
                 <div className="flex items-center justify-between mt-2">
                   <div className="inline-flex items-center rounded-lg border-2 border-cream-200 overflow-hidden">
                     <button
+                      type="button"
                       onClick={() => updateQuantity(item.product_id, item.size, item.color, item.quantity - 1)}
                       className="px-2.5 py-1 text-ink-700 hover:bg-cream-100 transition-colors"
+                      aria-label="Decrease quantity"
                     >
                       <Minus size={14} />
                     </button>
                     <span className="px-3 py-1 font-semibold text-sm text-ink-900 min-w-[2rem] text-center">{item.quantity}</span>
                     <button
+                      type="button"
                       onClick={() => updateQuantity(item.product_id, item.size, item.color, item.quantity + 1)}
-                      className="px-2.5 py-1 text-ink-700 hover:bg-cream-100 transition-colors"
+                      disabled={Boolean(item.max_stock && item.quantity >= item.max_stock)}
+                      className="px-2.5 py-1 text-ink-700 hover:bg-cream-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      aria-label="Increase quantity"
                     >
                       <Plus size={14} />
                     </button>

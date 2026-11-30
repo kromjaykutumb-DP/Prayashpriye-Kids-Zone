@@ -1,5 +1,18 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { WishlistItem } from '@/types';
+
+const WISHLIST_STORAGE_KEY = 'little_buds_wishlist_v1';
+
+function loadStoredWishlist(): WishlistItem[] {
+  try {
+    const raw = localStorage.getItem(WISHLIST_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 type WishlistContextType = {
   items: WishlistItem[];
@@ -13,7 +26,15 @@ type WishlistContextType = {
 const WishlistContext = createContext<WishlistContextType | undefined>(undefined);
 
 export function WishlistProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<WishlistItem[]>([]);
+  const [items, setItems] = useState<WishlistItem[]>(loadStoredWishlist);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(items));
+    } catch {
+      // Ignore storage quota or private mode errors
+    }
+  }, [items]);
 
   const addItem = (item: WishlistItem) => {
     setItems((prev) => {
@@ -49,6 +70,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
   return <WishlistContext.Provider value={value}>{children}</WishlistContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useWishlist() {
   const ctx = useContext(WishlistContext);
   if (!ctx) throw new Error('useWishlist must be used within WishlistProvider');

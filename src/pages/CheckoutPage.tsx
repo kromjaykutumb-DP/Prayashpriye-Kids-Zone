@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Truck, Check, AlertCircle, CreditCard, Wallet, Banknote, ArrowLeft, User } from 'lucide-react';
 import { useCart } from '@/contexts/CartContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { STORE, formatPrice } from '@/lib/constants';
-import type { OrderStatus } from '@/types';
+import type { Address, OrderStatus, OrderWithItems } from '@/types';
 
 type PaymentMethod = 'COD' | 'UPI' | 'Card';
 
@@ -37,6 +37,37 @@ export default function CheckoutPage() {
     }
   };
 
+  // Prefill signed-in user's details and default saved address
+  useEffect(() => {
+    if (!user) return;
+    setForm((prev) => ({
+      ...prev,
+      customer_name: prev.customer_name || (user.user_metadata?.full_name as string) || '',
+      customer_phone: prev.customer_phone || (user.user_metadata?.phone as string) || '',
+      email: prev.email || user.email || '',
+    }));
+
+    supabase
+      .from('addresses')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('is_default', { ascending: false })
+      .limit(1)
+      .then(({ data }) => {
+        const addr = (data as Address[] | null)?.[0];
+        if (!addr) return;
+        setForm((prev) => ({
+          ...prev,
+          customer_name: prev.customer_name || addr.recipient_name,
+          customer_phone: prev.customer_phone || addr.phone,
+          address_line: prev.address_line || addr.address_line,
+          landmark: prev.landmark || addr.landmark || '',
+          pincode: prev.pincode || addr.pincode,
+        }));
+        validatePincode(addr.pincode);
+      });
+  }, [user]);
+
   const handleChange = (field: keyof typeof form, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     if (field === 'pincode') validatePincode(value);
@@ -50,52 +81,87 @@ export default function CheckoutPage() {
       setError('Your cart is empty.');
       return;
     }
-    if (!form.customer_name || !form.customer_phone || !form.address_line || !form.pincode) {
+    if (!form.customer_name.trim() || !form.customer_phone.trim() || !form.address_line.trim() || !form.pincode.trim()) {
       setError('Please fill in all required fields.');
       return;
     }
-    if (form.customer_phone.replace(/\D/g, '').length < 10) {
-      setError('Please enter a valid phone number.');
+    const phoneDigits = form.customer_phone.replace(/\D/g, '');
+    if (phoneDigits.length < 10 || phoneDigits.length > 13) {
+      setError('Please enter a valid 10-digit phone number.');
       return;
     }
-    if (form.pincode.length !== 6) {
+    if (!/^\d{6}$/.test(form.pincode)) {
       setError('Please enter a valid 6-digit pincode.');
       return;
     }
 
     setSubmitting(true);
     try {
+      const rpcItems = items.map((item) => ({
+        product_id: item.product_id,
+        size: item.size,
+        color: item.color,
+        quantity: item.quantity,
+      }));
+
+      // Prefer atomic server-side RPC when deployed
+      const { data: rpcOrder, error: rpcError } = await supabase.rpc('place_order', {
+        p_customer_name: form.customer_name.trim(),
+        p_customer_phone: form.customer_phone.trim(),
+        p_customer_whatsapp: form.customer_whatsapp.trim() || null,
+        p_email: form.email.trim() || null,
+        p_address_line: form.address_line.trim(),
+        p_landmark: form.landmark.trim() || null,
+        p_pincode: form.pincode.trim(),
+        p_delivery_instructions: form.delivery_instructions.trim() || null,
+        p_payment_method: paymentMethod,
+        p_items: rpcItems,
+      });
+
+      if (!rpcError && rpcOrder) {
+        const confirmedOrder = rpcOrder as unknown as OrderWithItems;
+        clearCart();
+        navigate(`/order-confirmation/${confirmedOrder.order_number}`, {
+          state: { order: confirmedOrder },
+        });
+        return;
+      }
+
+      // If RPC rejected due to stock or validation, surface that directly
+      if (rpcError && !rpcError.message.toLowerCase().includes('function') && rpcError.code !== 'PGRST202') {
+        throw rpcError;
+      }
+
+      // Fallback to direct insert if RPC migration hasn't been applied yet
+      const orderId = crypto.randomUUID();
       const orderNumber = `LB${Date.now().toString().slice(-8)}`;
 
-      const { data: order, error: orderError } = await supabase
-        .from('orders')
-        .insert({
-          order_number: orderNumber,
-          customer_name: form.customer_name,
-          customer_phone: form.customer_phone,
-          customer_whatsapp: form.customer_whatsapp || null,
-          email: form.email || null,
-          user_id: user?.id ?? null,
-          address_line: form.address_line,
-          landmark: form.landmark || null,
-          pincode: form.pincode,
-          delivery_instructions: form.delivery_instructions || null,
-          payment_method: paymentMethod,
-          status: 'New' as OrderStatus,
-          subtotal,
-          total: subtotal,
-        })
-        .select()
-        .single();
+      const { error: orderError } = await supabase.from('orders').insert({
+        id: orderId,
+        order_number: orderNumber,
+        customer_name: form.customer_name.trim(),
+        customer_phone: form.customer_phone.trim(),
+        customer_whatsapp: form.customer_whatsapp.trim() || null,
+        email: form.email.trim() || null,
+        user_id: user?.id ?? null,
+        address_line: form.address_line.trim(),
+        landmark: form.landmark.trim() || null,
+        pincode: form.pincode.trim(),
+        delivery_instructions: form.delivery_instructions.trim() || null,
+        payment_method: paymentMethod,
+        status: 'New' as OrderStatus,
+        subtotal,
+        total: subtotal,
+      });
 
       if (orderError) throw orderError;
 
       const orderItems = items.map((item) => ({
-        order_id: order.id,
+        order_id: orderId,
         product_id: item.product_id,
         product_name: item.product_name,
-        size: item.size,
-        color: item.color,
+        size: item.size || null,
+        color: item.color || null,
         quantity: item.quantity,
         unit_price: item.unit_price,
         line_total: item.line_total,
@@ -104,10 +170,43 @@ export default function CheckoutPage() {
       const { error: itemsError } = await supabase.from('order_items').insert(orderItems);
       if (itemsError) throw itemsError;
 
+      const confirmedOrder: OrderWithItems = {
+        id: orderId,
+        order_number: orderNumber,
+        customer_name: form.customer_name.trim(),
+        customer_phone: form.customer_phone.trim(),
+        customer_whatsapp: form.customer_whatsapp.trim() || null,
+        email: form.email.trim() || null,
+        user_id: user?.id ?? null,
+        address_line: form.address_line.trim(),
+        landmark: form.landmark.trim() || null,
+        pincode: form.pincode.trim(),
+        delivery_instructions: form.delivery_instructions.trim() || null,
+        payment_method: paymentMethod,
+        status: 'New',
+        subtotal,
+        total: subtotal,
+        internal_notes: null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        order_items: orderItems.map((oi, idx) => ({
+          id: `${orderId}-${idx}`,
+          ...oi,
+          created_at: new Date().toISOString(),
+        })),
+      };
+
       clearCart();
-      navigate(`/order-confirmation/${orderNumber}`);
-    } catch {
-      setError('Could not place your order. Please try again or call us.');
+      navigate(`/order-confirmation/${orderNumber}`, {
+        state: { order: confirmedOrder },
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.toLowerCase().includes('insufficient stock')) {
+        setError(msg);
+      } else {
+        setError('Could not place your order. Please try again or call us.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -313,7 +412,9 @@ export default function CheckoutPage() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-ink-900 line-clamp-1">{item.product_name}</p>
-                    <p className="text-xs text-ink-600">{item.size} &middot; {item.color} &middot; Qty {item.quantity}</p>
+                    <p className="text-xs text-ink-600">
+                      {[item.size, item.color, `Qty ${item.quantity}`].filter(Boolean).join(' · ')}
+                    </p>
                   </div>
                   <p className="font-semibold text-ink-900 shrink-0">{formatPrice(item.line_total)}</p>
                 </div>

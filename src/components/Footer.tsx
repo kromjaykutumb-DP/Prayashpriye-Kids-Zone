@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Baby, Phone, MessageCircle, MapPin, Clock, Instagram, Facebook } from 'lucide-react';
+import { Baby, Phone, MessageCircle, MapPin, Clock } from 'lucide-react';
 import { STORE, whatsappLink, telLink } from '@/lib/constants';
 
 export default function Footer() {
@@ -22,11 +22,21 @@ export default function Footer() {
               Proudly presented by {STORE.storeName} &mdash; Your trusted kids&rsquo; clothing store in Darjeeling. Now online with free delivery.
             </p>
             <div className="flex gap-3 mt-4">
-              <a href="#" className="w-9 h-9 rounded-full bg-white/10 hover:bg-teal-600 flex items-center justify-center transition-colors" aria-label="Instagram">
-                <Instagram size={18} />
+              <a
+                href={whatsappLink()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-teal-600 flex items-center justify-center transition-colors"
+                aria-label="WhatsApp"
+              >
+                <MessageCircle size={18} />
               </a>
-              <a href="#" className="w-9 h-9 rounded-full bg-white/10 hover:bg-teal-600 flex items-center justify-center transition-colors" aria-label="Facebook">
-                <Facebook size={18} />
+              <a
+                href={telLink(STORE.phones[0])}
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-teal-600 flex items-center justify-center transition-colors"
+                aria-label="Call store"
+              >
+                <Phone size={18} />
               </a>
             </div>
           </div>

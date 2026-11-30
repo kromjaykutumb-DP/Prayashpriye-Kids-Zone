@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ShoppingBag, Menu, X, Phone, MessageCircle, Baby, Heart } from 'lucide-react';
 import { useState } from 'react';
 import { STORE, whatsappLink, telLink } from '@/lib/constants';
@@ -12,6 +12,7 @@ export default function Header() {
   const { itemCount: wishlistCount } = useWishlist();
   const { user, isAdmin, signOut } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   const navLinks = [
     { to: '/', label: 'Home' },
@@ -64,7 +65,7 @@ export default function Header() {
                 <Baby className="text-white" size={24} />
               </div>
               <div>
-                <h1 className="font-display text-lg sm:text-xl font-bold text-ink-900 leading-none">{STORE.name}</h1>
+                <p className="font-display text-lg sm:text-xl font-bold text-ink-900 leading-none">{STORE.name}</p>
                 <p className="text-xs text-teal-600 font-medium hidden sm:block">{STORE.storeName}</p>
               </div>
             </Link>
@@ -72,15 +73,18 @@ export default function Header() {
 
           {/* Desktop nav */}
           <nav className="hidden lg:flex items-center gap-1">
-            {navLinks.map((link) => (
-              <Link
-                key={link.to}
-                to={link.to}
-                className="px-4 py-2 rounded-full font-medium text-ink-700 hover:text-teal-700 hover:bg-teal-50 transition-colors"
-              >
-                {link.label}
-              </Link>
-            ))}
+            {navLinks.map((link) => {
+              const isActive = link.to === '/' ? pathname === '/' : pathname.startsWith(link.to);
+              return (
+                <Link
+                  key={link.to}
+                  to={link.to}
+                  className={`px-4 py-2 rounded-full font-medium transition-colors ${isActive ? 'bg-teal-50 text-teal-700 font-semibold' : 'text-ink-700 hover:text-teal-700 hover:bg-teal-50'}`}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
           </nav>
 
           {/* Right actions */}

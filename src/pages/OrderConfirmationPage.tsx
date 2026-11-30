@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useLocation, Link } from 'react-router-dom';
 import { CheckCircle, Phone, MessageCircle, Truck, Package } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { STORE, whatsappLink, telLink, formatPrice } from '@/lib/constants';
@@ -7,8 +7,10 @@ import type { OrderWithItems } from '@/types';
 
 export default function OrderConfirmationPage() {
   const { orderNumber } = useParams<{ orderNumber: string }>();
-  const [order, setOrder] = useState<OrderWithItems | null>(null);
-  const [loading, setLoading] = useState(true);
+  const location = useLocation();
+  const stateOrder = (location.state as { order?: OrderWithItems } | null)?.order ?? null;
+  const [order, setOrder] = useState<OrderWithItems | null>(stateOrder);
+  const [loading, setLoading] = useState(!stateOrder);
 
   useEffect(() => {
     if (!orderNumber) return;
@@ -18,7 +20,9 @@ export default function OrderConfirmationPage() {
         .select('*, order_items(*)')
         .eq('order_number', orderNumber)
         .maybeSingle();
-      setOrder(data as unknown as OrderWithItems | null);
+      if (data) {
+        setOrder(data as unknown as OrderWithItems);
+      }
       setLoading(false);
     })();
   }, [orderNumber]);
@@ -79,7 +83,9 @@ export default function OrderConfirmationPage() {
               <div key={item.id} className="flex justify-between text-sm">
                 <div>
                   <p className="font-medium text-ink-900">{item.product_name}</p>
-                  <p className="text-ink-600 text-xs">{item.size} &middot; {item.color} &middot; Qty {item.quantity}</p>
+                  <p className="text-ink-600 text-xs">
+                    {[item.size, item.color, `Qty ${item.quantity}`].filter(Boolean).join(' · ')}
+                  </p>
                 </div>
                 <p className="font-semibold text-ink-900">{formatPrice(item.line_total)}</p>
               </div>

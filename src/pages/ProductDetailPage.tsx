@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { Truck, RefreshCw, Check, ShoppingBag, ArrowLeft, ZoomIn, Ruler } from 'lucide-react';
+import { Truck, RefreshCw, Check, ShoppingBag, ZoomIn, Ruler, Heart, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { STORE, formatPrice, formatAgeRangeForDisplay } from '@/lib/constants';
 import { useCart } from '@/contexts/CartContext';
+import { useWishlist } from '@/contexts/WishlistContext';
 import type { ProductWithCategory } from '@/types';
 
 const sizeGuide = [
@@ -26,6 +27,7 @@ export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { addItem } = useCart();
+  const { addItem: addWishlist, removeItem: removeWishlist, isInWishlist } = useWishlist();
   const [product, setProduct] = useState<ProductWithCategory | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState(0);
@@ -33,10 +35,14 @@ export default function ProductDetailPage() {
   const [selectedColor, setSelectedColor] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [showSizeGuide, setShowSizeGuide] = useState(false);
+  const [showLightbox, setShowLightbox] = useState(false);
   const [addedMessage, setAddedMessage] = useState(false);
+  const addedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!id) return;
+    setSelectedImage(0);
+    setQuantity(1);
     (async () => {
       setLoading(true);
       const { data } = await supabase
@@ -54,8 +60,14 @@ export default function ProductDetailPage() {
     })();
   }, [id]);
 
-  const handleAddToCart = () => {
-    if (!product) return;
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current);
+    };
+  }, []);
+
+  const addProductToCart = () => {
+    if (!product || product.stock <= 0) return false;
     const effectivePrice = product.discount_price ?? product.price;
     addItem({
       product_id: product.id,
@@ -66,14 +78,22 @@ export default function ProductDetailPage() {
       quantity,
       unit_price: effectivePrice,
       line_total: effectivePrice * quantity,
+      max_stock: product.stock,
     });
+    return true;
+  };
+
+  const handleAddToCart = () => {
+    if (!addProductToCart()) return;
     setAddedMessage(true);
-    setTimeout(() => setAddedMessage(false), 2000);
+    if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current);
+    addedTimerRef.current = window.setTimeout(() => setAddedMessage(false), 2500);
   };
 
   const handleBuyNow = () => {
-    handleAddToCart();
-    navigate('/cart');
+    if (addProductToCart()) {
+      navigate('/cart');
+    }
   };
 
   if (loading) {
@@ -103,6 +123,24 @@ export default function ProductDetailPage() {
   const effectivePrice = product.discount_price ?? product.price;
   const hasDiscount = product.discount_price !== null && product.discount_price < product.price;
   const inStock = product.stock > 0;
+  const inWishlist = isInWishlist(product.id);
+
+  const toggleWishlist = () => {
+    if (inWishlist) {
+      removeWishlist(product.id);
+    } else {
+      addWishlist({
+        product_id: product.id,
+        product_name: product.name,
+        product_image: product.images[0] ?? '',
+        price: product.price,
+        discount_price: product.discount_price,
+        sizes: product.sizes,
+        colors: product.colors,
+        stock: product.stock,
+      });
+    }
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 animate-fade-in">
@@ -126,11 +164,22 @@ export default function ProductDetailPage() {
         <div>
           <div className="relative aspect-square rounded-3xl overflow-hidden bg-cream-100 group">
             {product.images[selectedImage] ? (
-              <img
-                src={product.images[selectedImage]}
-                alt={product.name}
-                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-              />
+              <>
+                <img
+                  src={product.images[selectedImage]}
+                  alt={product.name}
+                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 cursor-zoom-in"
+                  onClick={() => setShowLightbox(true)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowLightbox(true)}
+                  className="absolute bottom-4 right-4 p-2.5 rounded-full bg-white/90 hover:bg-white shadow-md text-ink-700 transition-colors"
+                  aria-label="Zoom image"
+                >
+                  <ZoomIn size={18} />
+                </button>
+              </>
             ) : (
               <div className="w-full h-full flex items-center justify-center text-cream-300">No image</div>
             )}
@@ -141,14 +190,15 @@ export default function ProductDetailPage() {
             </div>
           </div>
           {product.images.length > 1 && (
-            <div className="flex gap-2 mt-3">
+            <div className="flex gap-2 mt-3 overflow-x-auto pb-1">
               {product.images.map((img, i) => (
                 <button
                   key={i}
+                  type="button"
                   onClick={() => setSelectedImage(i)}
-                  className={`w-16 h-16 rounded-xl overflow-hidden ring-2 transition-all ${selectedImage === i ? 'ring-teal-500' : 'ring-cream-200 hover:ring-teal-300'}`}
+                  className={`w-16 h-16 shrink-0 rounded-xl overflow-hidden ring-2 transition-all ${selectedImage === i ? 'ring-teal-500' : 'ring-cream-200 hover:ring-teal-300'}`}
                 >
-                  <img src={img} alt="" className="w-full h-full object-cover" />
+                  <img src={img} alt={`${product.name} ${i + 1}`} className="w-full h-full object-cover" />
                 </button>
               ))}
             </div>
@@ -157,10 +207,20 @@ export default function ProductDetailPage() {
 
         {/* Details */}
         <div>
-          <div className="flex items-center gap-2 mb-2">
-            {product.category && <span className="text-sm font-medium text-teal-600">{product.category.name}</span>}
-            {product.age_range && <span className="text-sm text-ink-600">&middot; {formatAgeRangeForDisplay(product.age_range)}</span>}
-            <span className="text-sm text-ink-600">&middot; {product.gender}</span>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              {product.category && <span className="text-sm font-medium text-teal-600">{product.category.name}</span>}
+              {product.age_range && <span className="text-sm text-ink-600">&middot; {formatAgeRangeForDisplay(product.age_range)}</span>}
+              <span className="text-sm text-ink-600">&middot; {product.gender}</span>
+            </div>
+            <button
+              type="button"
+              onClick={toggleWishlist}
+              className="p-2 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 transition-colors"
+              aria-label={inWishlist ? 'Remove from wishlist' : 'Add to wishlist'}
+            >
+              <Heart size={20} className={inWishlist ? 'fill-rose-500 text-rose-500' : ''} />
+            </button>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-ink-900 mb-3">{product.name}</h1>
 
@@ -196,7 +256,7 @@ export default function ProductDetailPage() {
             <div className="mb-4">
               <div className="flex items-center justify-between mb-2">
                 <label className="text-sm font-semibold text-ink-900">Select Size</label>
-                <button onClick={() => setShowSizeGuide(!showSizeGuide)} className="text-sm text-teal-600 hover:text-teal-700 flex items-center gap-1">
+                <button type="button" onClick={() => setShowSizeGuide(!showSizeGuide)} className="text-sm text-teal-600 hover:text-teal-700 flex items-center gap-1">
                   <Ruler size={14} /> Size Guide
                 </button>
               </div>
@@ -204,6 +264,7 @@ export default function ProductDetailPage() {
                 {product.sizes.map((size) => (
                   <button
                     key={size}
+                    type="button"
                     onClick={() => setSelectedSize(size)}
                     className={`px-4 py-2 rounded-xl border-2 font-medium text-sm transition-all ${selectedSize === size ? 'border-teal-500 bg-teal-50 text-teal-700' : 'border-cream-200 text-ink-700 hover:border-teal-300'}`}
                   >
@@ -222,6 +283,7 @@ export default function ProductDetailPage() {
                 {product.colors.map((color) => (
                   <button
                     key={color}
+                    type="button"
                     onClick={() => setSelectedColor(color)}
                     className={`px-4 py-2 rounded-xl border-2 font-medium text-sm transition-all ${selectedColor === color ? 'border-teal-500 bg-teal-50 text-teal-700' : 'border-cream-200 text-ink-700 hover:border-teal-300'}`}
                   >
@@ -237,15 +299,20 @@ export default function ProductDetailPage() {
             <label className="text-sm font-semibold text-ink-900 block mb-2">Quantity</label>
             <div className="inline-flex items-center rounded-xl border-2 border-cream-200 overflow-hidden">
               <button
+                type="button"
                 onClick={() => setQuantity(Math.max(1, quantity - 1))}
                 className="px-4 py-2 text-lg text-ink-700 hover:bg-cream-100 transition-colors"
+                aria-label="Decrease quantity"
               >
                 &minus;
               </button>
               <span className="px-6 py-2 font-semibold text-ink-900 min-w-[3rem] text-center">{quantity}</span>
               <button
-                onClick={() => setQuantity(Math.min(product.stock || 99, quantity + 1))}
-                className="px-4 py-2 text-lg text-ink-700 hover:bg-cream-100 transition-colors"
+                type="button"
+                onClick={() => setQuantity(Math.min(product.stock || 1, quantity + 1))}
+                disabled={!inStock || quantity >= product.stock}
+                className="px-4 py-2 text-lg text-ink-700 hover:bg-cream-100 transition-colors disabled:opacity-40"
+                aria-label="Increase quantity"
               >
                 +
               </button>
@@ -255,6 +322,7 @@ export default function ProductDetailPage() {
           {/* Actions */}
           <div className="flex flex-col sm:flex-row gap-3 mb-4">
             <button
+              type="button"
               onClick={handleAddToCart}
               disabled={!inStock}
               className="btn-outline flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -262,6 +330,7 @@ export default function ProductDetailPage() {
               <ShoppingBag size={18} /> Add to Cart
             </button>
             <button
+              type="button"
               onClick={handleBuyNow}
               disabled={!inStock}
               className="btn-primary flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -296,6 +365,26 @@ export default function ProductDetailPage() {
         </div>
       </div>
 
+      {/* Image Lightbox Modal */}
+      {showLightbox && product.images[selectedImage] && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 animate-fade-in" onClick={() => setShowLightbox(false)}>
+          <button
+            type="button"
+            onClick={() => setShowLightbox(false)}
+            className="absolute top-4 right-4 p-2.5 rounded-full bg-white/90 text-ink-900 hover:bg-white"
+            aria-label="Close zoom"
+          >
+            <X size={20} />
+          </button>
+          <img
+            src={product.images[selectedImage]}
+            alt={product.name}
+            className="max-w-full max-h-[85vh] rounded-2xl object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
+
       {/* Size Guide Modal */}
       {showSizeGuide && (
         <div className="fixed inset-0 z-50 animate-fade-in">
@@ -323,7 +412,7 @@ export default function ProductDetailPage() {
                 </tbody>
               </table>
             </div>
-            <button onClick={() => setShowSizeGuide(false)} className="btn-primary w-full mt-6">Got it</button>
+            <button type="button" onClick={() => setShowSizeGuide(false)} className="btn-primary w-full mt-6">Got it</button>
           </div>
         </div>
       )}

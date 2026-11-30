@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { CartProvider } from '@/contexts/CartContext';
 import { WishlistProvider } from '@/contexts/WishlistContext';
@@ -15,6 +16,15 @@ import PolicyPage from '@/pages/PolicyPage';
 import LoginPage from '@/pages/LoginPage';
 import AdminDashboardPage from '@/pages/AdminDashboardPage';
 import WishlistPage from '@/pages/WishlistPage';
+import NotFoundPage from '@/pages/NotFoundPage';
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
 
 function App() {
   return (
@@ -22,6 +32,7 @@ function App() {
       <WishlistProvider>
         <CartProvider>
           <BrowserRouter>
+            <ScrollToTop />
             <Routes>
               {/* Admin route (no store layout) */}
               <Route path="/admin" element={<AdminDashboardPage />} />
@@ -45,6 +56,7 @@ function App() {
                       <Route path="/about" element={<AboutPage />} />
                       <Route path="/contact" element={<ContactPage />} />
                       <Route path="/policies/:type" element={<PolicyPage />} />
+                      <Route path="*" element={<NotFoundPage />} />
                     </Routes>
                   </Layout>
                 }

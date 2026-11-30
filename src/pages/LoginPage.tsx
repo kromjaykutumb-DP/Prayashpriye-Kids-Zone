@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Store, User, ShoppingBag, Phone, MessageCircle, ArrowRight, Lock, Mail, UserPlus, LogIn, AlertCircle, Baby } from 'lucide-react';
+import { Store, User, ShoppingBag, Phone, MessageCircle, ArrowRight, Lock, Mail, UserPlus, LogIn, AlertCircle, CheckCircle, Baby } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/contexts/AuthContext';
 import { STORE, whatsappLink, telLink } from '@/lib/constants';
 
 type Role = 'admin' | 'customer';
@@ -9,10 +10,12 @@ type CustomerTab = 'signin' | 'signup';
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const { user, isAdmin } = useAuth();
   const [role, setRole] = useState<Role>('customer');
   const [customerTab, setCustomerTab] = useState<CustomerTab>('signin');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
 
   // Admin form
   const [adminEmail, setAdminEmail] = useState('');
@@ -29,19 +32,42 @@ export default function LoginPage() {
   const [signUpPassword, setSignUpPassword] = useState('');
   const [signUpConfirm, setSignUpConfirm] = useState('');
 
+  const handlePasswordReset = async (email: string) => {
+    setError('');
+    setInfoMessage('');
+    if (!email.trim()) {
+      setError('Enter your email address above first, then click Forgot password.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/login`,
+      });
+      if (err) throw err;
+      setInfoMessage('Password reset instructions have been sent to your email.');
+    } catch {
+      setError('Could not send password reset email. Please check the email address.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setInfoMessage('');
     setLoading(true);
     try {
       const { data, error: err } = await supabase.auth.signInWithPassword({
-        email: adminEmail,
+        email: adminEmail.trim(),
         password: adminPassword,
       });
       if (err) throw err;
       if (data.user?.app_metadata?.role !== 'admin') {
         await supabase.auth.signOut();
-        throw new Error('This account does not have admin access.');
+        setError('This account does not have admin access.');
+        return;
       }
       navigate('/admin');
     } catch {
@@ -54,10 +80,11 @@ export default function LoginPage() {
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setInfoMessage('');
     setLoading(true);
     try {
       const { error: err } = await supabase.auth.signInWithPassword({
-        email: signInEmail,
+        email: signInEmail.trim(),
         password: signInPassword,
       });
       if (err) throw err;
@@ -72,6 +99,7 @@ export default function LoginPage() {
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setInfoMessage('');
     if (signUpPassword !== signUpConfirm) {
       setError('Passwords do not match.');
       return;
@@ -82,17 +110,22 @@ export default function LoginPage() {
     }
     setLoading(true);
     try {
-      const { error: err } = await supabase.auth.signUp({
-        email: signUpEmail,
+      const { data, error: err } = await supabase.auth.signUp({
+        email: signUpEmail.trim(),
         password: signUpPassword,
         options: {
           data: {
-            full_name: signUpName,
-            phone: signUpPhone,
+            full_name: signUpName.trim(),
+            phone: signUpPhone.trim(),
           },
         },
       });
       if (err) throw err;
+      if (data.user && !data.session) {
+        setInfoMessage('Account created! Please check your email to verify your account before signing in.');
+        setCustomerTab('signin');
+        return;
+      }
       navigate('/');
     } catch {
       setError('Could not create account. This email may already be registered.');
@@ -106,23 +139,36 @@ export default function LoginPage() {
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="text-center mb-6">
-          <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-teal-500 to-teal-700 flex items-center justify-center shadow-lg mb-3">
-            <Baby className="text-white" size={32} />
-          </div>
+          <Link to="/" className="inline-block">
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-teal-500 to-teal-700 flex items-center justify-center shadow-lg mb-3">
+              <Baby className="text-white" size={32} />
+            </div>
+          </Link>
           <h1 className="font-display text-2xl font-bold text-ink-900">{STORE.name}</h1>
           <p className="text-sm text-ink-600">Welcome back! Please sign in to continue.</p>
         </div>
 
+        {user && (
+          <div className="mb-4 p-4 rounded-2xl bg-teal-50 border border-teal-200 text-sm text-teal-800 flex items-center justify-between gap-3">
+            <span>Signed in as <strong>{user.email}</strong></span>
+            <Link to={isAdmin ? '/admin' : '/shop'} className="font-semibold underline shrink-0">
+              {isAdmin ? 'Go to Admin' : 'Go to Shop'}
+            </Link>
+          </div>
+        )}
+
         {/* Role selector */}
         <div className="bg-white rounded-2xl p-1.5 flex gap-1 mb-4 shadow-sm ring-1 ring-cream-200">
           <button
-            onClick={() => { setRole('customer'); setError(''); }}
+            type="button"
+            onClick={() => { setRole('customer'); setError(''); setInfoMessage(''); }}
             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all ${role === 'customer' ? 'bg-teal-600 text-white shadow-md' : 'text-ink-700 hover:bg-cream-100'}`}
           >
             <User size={16} /> Customer
           </button>
           <button
-            onClick={() => { setRole('admin'); setError(''); }}
+            type="button"
+            onClick={() => { setRole('admin'); setError(''); setInfoMessage(''); }}
             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all ${role === 'admin' ? 'bg-ink-900 text-white shadow-md' : 'text-ink-700 hover:bg-cream-100'}`}
           >
             <Store size={16} /> Store Owner / Admin
@@ -137,22 +183,19 @@ export default function LoginPage() {
           </div>
         )}
 
+        {/* Info */}
+        {infoMessage && (
+          <div className="mb-4 p-3 rounded-xl bg-success-50 text-success-700 text-sm flex items-start gap-2 animate-slide-up">
+            <CheckCircle size={16} className="mt-0.5 shrink-0" />
+            {infoMessage}
+          </div>
+        )}
+
         {/* Admin login */}
         {role === 'admin' && (
           <div className="card p-6 animate-slide-up">
             <h2 className="font-display text-lg font-bold text-ink-900 mb-1">Admin Login</h2>
-            <p className="text-sm text-ink-600 mb-4">Sign in to manage products and orders.</p>
-
-            {/* Development bypass */}
-            <div className="mb-4 p-3 bg-teal-50 rounded-xl border border-teal-200">
-              <p className="text-xs text-teal-700 font-medium mb-2">Development Mode</p>
-              <button
-                onClick={() => navigate('/admin')}
-                className="w-full btn-accent text-sm py-2"
-              >
-                Skip Login & Go to Admin Dashboard
-              </button>
-            </div>
+            <p className="text-sm text-ink-600 mb-4">Sign in with your administrator account to manage products and orders.</p>
 
             <form onSubmit={handleAdminLogin} className="space-y-4">
               <div>
@@ -187,7 +230,13 @@ export default function LoginPage() {
                 {loading ? 'Signing in...' : 'Login as Admin'} <ArrowRight size={18} />
               </button>
               <div className="text-center">
-                <a href="#" className="text-sm text-teal-600 hover:text-teal-700">Forgot password?</a>
+                <button
+                  type="button"
+                  onClick={() => handlePasswordReset(adminEmail)}
+                  className="text-sm text-teal-600 hover:text-teal-700"
+                >
+                  Forgot password?
+                </button>
               </div>
             </form>
           </div>
@@ -196,27 +245,18 @@ export default function LoginPage() {
         {/* Customer login */}
         {role === 'customer' && (
           <div className="card p-6 animate-slide-up">
-            {/* Development bypass */}
-            <div className="mb-4 p-3 bg-teal-50 rounded-xl border border-teal-200">
-              <p className="text-xs text-teal-700 font-medium mb-2">Development Mode</p>
-              <button
-                onClick={() => navigate('/shop')}
-                className="w-full btn-accent text-sm py-2"
-              >
-                Skip Login & Shop as Guest
-              </button>
-            </div>
-
             {/* Tabs */}
             <div className="flex gap-1 bg-cream-100 rounded-xl p-1 mb-4">
               <button
-                onClick={() => { setCustomerTab('signin'); setError(''); }}
+                type="button"
+                onClick={() => { setCustomerTab('signin'); setError(''); setInfoMessage(''); }}
                 className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-semibold transition-all ${customerTab === 'signin' ? 'bg-white text-teal-700 shadow-sm' : 'text-ink-700'}`}
               >
                 <LogIn size={14} /> Sign In
               </button>
               <button
-                onClick={() => { setCustomerTab('signup'); setError(''); }}
+                type="button"
+                onClick={() => { setCustomerTab('signup'); setError(''); setInfoMessage(''); }}
                 className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-semibold transition-all ${customerTab === 'signup' ? 'bg-white text-teal-700 shadow-sm' : 'text-ink-700'}`}
               >
                 <UserPlus size={14} /> Create Account
@@ -257,7 +297,13 @@ export default function LoginPage() {
                   {loading ? 'Signing in...' : 'Sign In'} <ArrowRight size={18} />
                 </button>
                 <div className="text-center">
-                  <a href="#" className="text-sm text-teal-600 hover:text-teal-700">Forgot password?</a>
+                  <button
+                    type="button"
+                    onClick={() => handlePasswordReset(signInEmail)}
+                    className="text-sm text-teal-600 hover:text-teal-700"
+                  >
+                    Forgot password?
+                  </button>
                 </div>
               </form>
             ) : (

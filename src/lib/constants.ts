@@ -36,8 +36,30 @@ export function formatPriceDecimal(price: number): string {
 export function formatAgeRangeForDisplay(ageRange: string | null): string {
   if (!ageRange) return '';
   return ageRange
-    .replace(/M/g, ' Months')
-    .replace(/Y/g, ' Years')
-    .replace(/(\d+) Months/g, '$1 Month')
-    .replace(/(\d+) Years/g, '$1 Year');
+    .replace(/\b(\d+(?:-\d+)?)\s*M\b/gi, (_, num: string) => (num === '1' ? '1 Month' : `${num} Months`))
+    .replace(/\b(\d+(?:-\d+)?)\s*Y\b/gi, (_, num: string) => (num === '1' ? '1 Year' : `${num} Years`))
+    .replace(/\bmonths\b/g, 'Months')
+    .replace(/\byears\b/g, 'Years');
+}
+
+/**
+ * Checks whether a product's age_range string (e.g. "0-12 months", "2-6Y", "0-6M, 6-12M")
+ * overlaps with a [minYears, maxYears] filter window.
+ */
+export function ageRangeOverlaps(ageRange: string | null, minYears: number, maxYears: number): boolean {
+  if (!ageRange) return false;
+  return ageRange.split(',').some((segment) => {
+    const match = segment.trim().match(/(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*(months?|years?|m|y)\b/i);
+    if (!match) return false;
+
+    const start = parseFloat(match[1]);
+    const end = parseFloat(match[2]);
+    const unit = match[3].toLowerCase();
+    const isMonths = unit.startsWith('m');
+
+    const startYears = isMonths ? start / 12 : start;
+    const endYears = isMonths ? end / 12 : end;
+
+    return endYears >= minYears && startYears <= maxYears;
+  });
 }

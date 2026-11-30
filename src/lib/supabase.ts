@@ -16,9 +16,12 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 });
 
 export async function uploadImage(file: File): Promise<string> {
-  const fileExt = file.name.split('.').pop();
-  const fileName = `${Math.random().toString(36).substring(2, 15)}.${fileExt}`;
-  const filePath = `${fileName}`;
+  const fileExt = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+  const randomPart =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : Math.random().toString(36).substring(2, 15);
+  const filePath = `${randomPart}.${fileExt}`;
 
   const { error: uploadError } = await supabase.storage
     .from('product-images')
@@ -37,11 +40,12 @@ export async function uploadImage(file: File): Promise<string> {
 
 export async function deleteImage(url: string): Promise<void> {
   try {
-    const fileName = url.split('/').pop();
-    if (fileName) {
-      await supabase.storage
-        .from('product-images')
-        .remove([fileName]);
+    const marker = '/object/public/product-images/';
+    const idx = url.indexOf(marker);
+    if (idx === -1) return;
+    const filePath = decodeURIComponent(url.slice(idx + marker.length).split('?')[0]);
+    if (filePath) {
+      await supabase.storage.from('product-images').remove([filePath]);
     }
   } catch (error) {
     console.error('Failed to delete image:', error);

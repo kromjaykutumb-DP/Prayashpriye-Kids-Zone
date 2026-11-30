@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Truck, CreditCard, RefreshCw, Baby, Sparkles, ArrowRight, MapPin, MessageCircle, Phone, Star, Crown, Shirt } from 'lucide-react';
+import { Truck, CreditCard, RefreshCw, Baby, ArrowRight, MapPin, MessageCircle, Phone, Star, Crown, Shirt, AlertCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { STORE, whatsappLink, telLink } from '@/lib/constants';
 import type { ProductWithCategory, Category } from '@/types';
@@ -10,21 +10,30 @@ export default function HomePage() {
   const [featuredProducts, setFeaturedProducts] = useState<ProductWithCategory[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
 
   useEffect(() => {
     (async () => {
-      const [{ data: products }, { data: cats }] = await Promise.all([
-        supabase
-          .from('products')
-          .select('*, category:categories(*)')
-          .eq('featured', true)
-          .order('created_at', { ascending: false })
-          .limit(8),
-        supabase.from('categories').select('*').order('display_order', { ascending: true }),
-      ]);
-      setFeaturedProducts((products ?? []) as unknown as ProductWithCategory[]);
-      setCategories(cats ?? []);
-      setLoading(false);
+      try {
+        const [{ data: products, error: prodErr }, { data: cats, error: catErr }] = await Promise.all([
+          supabase
+            .from('products')
+            .select('*, category:categories(*)')
+            .eq('featured', true)
+            .order('created_at', { ascending: false })
+            .limit(8),
+          supabase.from('categories').select('*').order('display_order', { ascending: true }),
+        ]);
+        if (prodErr || catErr) {
+          setFetchError('Could not load store catalog right now. Please refresh or contact us on WhatsApp.');
+        }
+        setFeaturedProducts((products ?? []) as unknown as ProductWithCategory[]);
+        setCategories(cats ?? []);
+      } catch {
+        setFetchError('Could not load store catalog right now. Please refresh or contact us on WhatsApp.');
+      } finally {
+        setLoading(false);
+      }
     })();
   }, []);
 
@@ -140,6 +149,13 @@ export default function HomePage() {
             View All <ArrowRight size={16} />
           </Link>
         </div>
+
+        {fetchError && (
+          <div className="mb-6 p-4 rounded-2xl bg-error-50 text-error-700 text-sm flex items-center gap-2">
+            <AlertCircle size={18} className="shrink-0" />
+            <span>{fetchError}</span>
+          </div>
+        )}
 
         {loading ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">

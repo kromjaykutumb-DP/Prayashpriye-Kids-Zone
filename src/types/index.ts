@@ -92,6 +92,7 @@ export type CartItem = {
   quantity: number;
   unit_price: number;
   line_total: number;
+  max_stock?: number;
 };
 
 export type WishlistItem = {
@@ -100,4 +101,24 @@ export type WishlistItem = {
   product_image: string;
   price: number;
   discount_price: number | null;
+  sizes?: string[];
+  colors?: string[];
+  stock?: number;
+};
+
+export type StoreSettings = {
+  id: string;
+  store_name: string;
+  tagline: string;
+  address: string;
+  phones: string[];
+  whatsapp: string;
+  upi_id: string;
+  hours: string;
+  delivery_zone: string;
+  delivery_estimate: string;
+  delivery_pincodes: string[];
+  enable_cod: boolean;
+  enable_upi: boolean;
+  enable_card: boolean;
 };
